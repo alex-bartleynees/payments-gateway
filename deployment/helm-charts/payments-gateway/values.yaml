@@ -5,7 +5,7 @@ namespace: "payments-gateway"
 image:
   repository: creativefree/payments-gateway
   pullPolicy: IfNotPresent
-  tag: "04ffc70"
+  tag: "f3e57b1"
 
 imagePullSecrets: []
 nameOverride: ""
