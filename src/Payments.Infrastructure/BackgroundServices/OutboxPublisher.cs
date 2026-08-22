@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Payments.Domain.Entities;
 using Payments.Infrastructure.DbContexts;
+using Payments.Infrastructure.Telemetry;
 
 namespace Payments.Infrastructure.BackgroundServices;
 
@@ -64,6 +65,8 @@ public class OutboxPublisher(
 
             foreach (var message in messages)
             {
+                var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                using var activity = PaymentsTelemetry.StartOutboxProcessing();
                 try
                 {
                     var (@event, routingKey) = DeserializeEvent(message);
@@ -78,9 +81,11 @@ public class OutboxPublisher(
                         message.Type,
                         message.MessageId,
                         routingKey);
+                    PaymentsTelemetry.OperationSucceeded("outbox", "publish", startedAt);
                 }
                 catch (Exception ex)
                 {
+                    PaymentsTelemetry.OperationFailed("outbox", "publish", startedAt, activity, ex);
                     logger.LogError(ex, "Failed to process outbox message {MessageId}", message.MessageId);
                 }
             }

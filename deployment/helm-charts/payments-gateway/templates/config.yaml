@@ -8,6 +8,9 @@ metadata:
 data:
   ASPNETCORE_HTTP_PORTS: {{ .Values.config.aspNetCoreHttpPorts | quote }}
   ASPNETCORE_URLS: {{ .Values.config.aspNetCoreUrls | quote }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ .Values.config.otlpEndpoint | quote }}
+  OTEL_EXPORTER_OTLP_PROTOCOL: {{ .Values.config.otlpProtocol | quote }}
+  OTEL_SERVICE_VERSION: {{ .Values.image.tag | quote }}
   Stripe__PublishableKey: {{ .Values.stripe.publishableKey | quote }}
   {{- range $key, $product := .Values.products }}
   Products__{{ $product.slug }}__PriceId: {{ $product.priceId | quote }}

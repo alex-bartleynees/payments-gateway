@@ -3,6 +3,7 @@ using Payments.Application.Abstractions;
 using Payments.Application.Common.Models;
 using Payments.Domain.Billing;
 using Payments.Infrastructure.Configuration;
+using Payments.Infrastructure.Telemetry;
 using Stripe;
 
 namespace Payments.Infrastructure.Services;
@@ -34,102 +35,114 @@ public class StripePaymentGateway : IPaymentGateway
         string idempotencyKey,
         CancellationToken ct = default)
     {
-        var options = new CustomerCreateOptions
+        return await ExecuteProviderCallAsync("customer.create", async () =>
         {
-            Email = email,
-            Metadata = new Dictionary<string, string>
+            var options = new CustomerCreateOptions
             {
-                ["productId"] = productId,
-                ["userId"] = userId.ToString()
-            }
-        };
+                Email = email,
+                Metadata = new Dictionary<string, string>
+                {
+                    ["productId"] = productId,
+                    ["userId"] = userId.ToString()
+                }
+            };
 
-        var requestOptions = new RequestOptions { IdempotencyKey = idempotencyKey };
-        var customer = await new Stripe.CustomerService(_client)
-            .CreateAsync(options, requestOptions, ct);
-        return customer.Id;
+            var requestOptions = new RequestOptions { IdempotencyKey = idempotencyKey };
+            var customer = await new Stripe.CustomerService(_client)
+                .CreateAsync(options, requestOptions, ct);
+            return customer.Id;
+        });
     }
 
     public async Task<string> CreateCheckoutSessionUrlAsync(string productId, string customerReference, CancellationToken ct = default)
     {
-        var product = _products.Get(productId);
-
-        var options = new Stripe.Checkout.SessionCreateOptions
+        return await ExecuteProviderCallAsync("checkout_session.create", async () =>
         {
-            Customer = customerReference,
-            Mode = "subscription",
-            LineItems =
-            [
-                new Stripe.Checkout.SessionLineItemOptions { Price = product.PriceId, Quantity = 1 }
-            ],
-            SuccessUrl = product.SuccessUrl,
-            CancelUrl = product.CancelUrl,
-            AllowPromotionCodes = product.AllowPromotionCodes,
-            // Stamp the subscription so provider-side tooling (and any webhook that inspects metadata)
-            // can attribute it to a product; routing in this service stays driven off the customer mapping.
-            SubscriptionData = new Stripe.Checkout.SessionSubscriptionDataOptions
+            var product = _products.Get(productId);
+
+            var options = new Stripe.Checkout.SessionCreateOptions
             {
-                TrialPeriodDays = product.TrialPeriodDays > 0 ? product.TrialPeriodDays : null,
-                Metadata = new Dictionary<string, string> { ["productId"] = productId }
-            }
-        };
+                Customer = customerReference,
+                Mode = "subscription",
+                LineItems =
+                [
+                    new Stripe.Checkout.SessionLineItemOptions { Price = product.PriceId, Quantity = 1 }
+                ],
+                SuccessUrl = product.SuccessUrl,
+                CancelUrl = product.CancelUrl,
+                AllowPromotionCodes = product.AllowPromotionCodes,
+                // Stamp the subscription so provider-side tooling (and any webhook that inspects metadata)
+                // can attribute it to a product; routing in this service stays driven off the customer mapping.
+                SubscriptionData = new Stripe.Checkout.SessionSubscriptionDataOptions
+                {
+                    TrialPeriodDays = product.TrialPeriodDays > 0 ? product.TrialPeriodDays : null,
+                    Metadata = new Dictionary<string, string> { ["productId"] = productId }
+                }
+            };
 
-        try
-        {
-            var session = await new Stripe.Checkout.SessionService(_client).CreateAsync(options, cancellationToken: ct);
-            return session.Url;
-        }
-        catch (StripeException ex) when (IsMissingCustomer(ex))
-        {
-            throw new PaymentCustomerNotFoundException(customerReference);
-        }
+            try
+            {
+                var session = await new Stripe.Checkout.SessionService(_client).CreateAsync(options, cancellationToken: ct);
+                return session.Url;
+            }
+            catch (StripeException ex) when (IsMissingCustomer(ex))
+            {
+                throw new PaymentCustomerNotFoundException(customerReference);
+            }
+        });
     }
 
     public async Task<string> CreatePortalSessionUrlAsync(string productId, string customerReference, CancellationToken ct = default)
     {
-        var product = _products.Get(productId);
-
-        var options = new Stripe.BillingPortal.SessionCreateOptions
+        return await ExecuteProviderCallAsync("portal_session.create", async () =>
         {
-            Customer = customerReference,
-            ReturnUrl = product.PortalReturnUrl
-        };
+            var product = _products.Get(productId);
 
-        var session = await new Stripe.BillingPortal.SessionService(_client).CreateAsync(options, cancellationToken: ct);
-        return session.Url;
+            var options = new Stripe.BillingPortal.SessionCreateOptions
+            {
+                Customer = customerReference,
+                ReturnUrl = product.PortalReturnUrl
+            };
+
+            var session = await new Stripe.BillingPortal.SessionService(_client).CreateAsync(options, cancellationToken: ct);
+            return session.Url;
+        });
     }
 
     public async Task<SubscriptionSnapshot?> GetLatestSubscriptionAsync(
         string customerReference, CancellationToken ct = default)
     {
-        var options = new SubscriptionListOptions
+        return await ExecuteProviderCallAsync("subscription.list", async () =>
         {
-            Customer = customerReference,
-            Status = "all",
-            Limit = 1
-        };
-        options.AddExpand("data.default_payment_method");
+            var options = new SubscriptionListOptions
+            {
+                Customer = customerReference,
+                Status = "all",
+                Limit = 1
+            };
+            options.AddExpand("data.default_payment_method");
 
-        var subscriptions = await new SubscriptionService(_client).ListAsync(options, cancellationToken: ct);
-        var subscription = subscriptions.Data.FirstOrDefault();
-        if (subscription is null)
-        {
-            return null;
-        }
+            var subscriptions = await new SubscriptionService(_client).ListAsync(options, cancellationToken: ct);
+            var subscription = subscriptions.Data.FirstOrDefault();
+            if (subscription is null)
+            {
+                return null;
+            }
 
-        // As of Stripe API 2025-03-31 the period boundaries live on the subscription item, not the subscription.
-        var item = subscription.Items?.Data?.FirstOrDefault();
-        var card = subscription.DefaultPaymentMethod?.Card;
+            // As of Stripe API 2025-03-31 the period boundaries live on the subscription item, not the subscription.
+            var item = subscription.Items?.Data?.FirstOrDefault();
+            var card = subscription.DefaultPaymentMethod?.Card;
 
-        return new SubscriptionSnapshot(
-            subscription.Id,
-            SubscriptionStatusTokens.FromProviderStatus(subscription.Status),
-            item?.Price?.Id,
-            ToUtc(item?.CurrentPeriodStart),
-            ToUtc(item?.CurrentPeriodEnd),
-            subscription.CancelAtPeriodEnd,
-            card?.Brand,
-            card?.Last4);
+            return new SubscriptionSnapshot(
+                subscription.Id,
+                SubscriptionStatusTokens.FromProviderStatus(subscription.Status),
+                item?.Price?.Id,
+                ToUtc(item?.CurrentPeriodStart),
+                ToUtc(item?.CurrentPeriodEnd),
+                subscription.CancelAtPeriodEnd,
+                card?.Brand,
+                card?.Last4);
+        });
     }
 
     public PaymentProviderNotification? ParseWebhookEvent(string payload, string signature)
@@ -160,4 +173,26 @@ public class StripePaymentGateway : IPaymentGateway
 
     private static bool IsMissingCustomer(StripeException ex) =>
         ex.StripeError?.Code == "resource_missing" && ex.StripeError.Param == "customer";
+
+    private static async Task<T> ExecuteProviderCallAsync<T>(string operation, Func<Task<T>> call)
+    {
+        var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var activity = PaymentsTelemetry.StartProviderCall(operation);
+        try
+        {
+            var result = await call();
+            PaymentsTelemetry.OperationSucceeded("provider", operation, startedAt);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            PaymentsTelemetry.OperationCancelled("provider", operation, startedAt);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            PaymentsTelemetry.OperationFailed("provider", operation, startedAt, activity, ex);
+            throw;
+        }
+    }
 }

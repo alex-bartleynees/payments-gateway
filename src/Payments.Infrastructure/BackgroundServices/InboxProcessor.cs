@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Payments.Application.Abstractions;
 using Payments.Infrastructure.DbContexts;
+using Payments.Infrastructure.Telemetry;
 
 namespace Payments.Infrastructure.BackgroundServices;
 
@@ -67,6 +68,8 @@ public class InboxProcessor(
 
             foreach (var message in messages)
             {
+                var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                using var activity = PaymentsTelemetry.StartInboxProcessing();
                 message.Attempts++;
                 try
                 {
@@ -76,9 +79,11 @@ public class InboxProcessor(
                     message.Processed = true;
                     message.ProcessedAt = DateTimeOffset.UtcNow;
                     message.LastError = null;
+                    PaymentsTelemetry.OperationSucceeded("inbox", "subscription_sync", startedAt);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
+                    PaymentsTelemetry.OperationFailed("inbox", "subscription_sync", startedAt, activity, ex);
                     message.LastError = Truncate(ex.Message, 500);
                     logger.LogError(
                         ex,

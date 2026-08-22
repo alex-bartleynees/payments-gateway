@@ -93,7 +93,8 @@ affinity: {}
 config:
   aspNetCoreHttpPorts: "8080"
   aspNetCoreUrls: "http://+:8080"
-  otlpEndpoint: "http://otel-collector.otel-system.svc.cluster.local:4317"
+  otlpEndpoint: "http://my-collector-collector.monitoring.svc.cluster.local:4317"
+  otlpProtocol: "grpc"
 
 # Database configuration (single Postgres database, migrate-on-boot)
 database:
@@ -126,7 +127,7 @@ products:
     trialPeriodDays: 14
     successUrl: "https://app.coffeesjournal.com/success"
     cancelUrl: "https://app.coffeesjournal.com/pricing"
-    portalReturnUrl: "https://app.coffeesjournal.com/pricing"
+    portalReturnUrl: "https://app.coffeesjournal.com/account"
     allowPromotionCodes: true
 
 # RabbitMQ configuration — publishes SubscriptionEntitlementChanged to the payments-direct exchange
