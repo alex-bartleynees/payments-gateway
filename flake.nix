@@ -17,7 +17,7 @@
       devShells = forEachSupportedSystem ({ pkgs }: {
         default = pkgs.mkShell {
           packages = with pkgs; [
-            (with dotnetCorePackages; combinePackages [ sdk_10_0 ])
+            (with dotnetCorePackages; combinePackages [ sdk_11_0 ])
             csharp-ls
             #mono
             (buildDotnetGlobalTool {
@@ -31,7 +31,7 @@
             # Ensure needed directories exist
             mkdir -p "$HOME/.nuget/NuGet"
 
-            export DOTNET_ROOT="${pkgs.dotnetCorePackages.sdk_10_0}"
+            export DOTNET_ROOT="${pkgs.dotnetCorePackages.sdk_11_0}"
             export DOTNET_CLI_TELEMETRY_OPTOUT=1
 
             echo ".NET $(dotnet --version) development environment ready"

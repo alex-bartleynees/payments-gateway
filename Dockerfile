@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props nuget.config ./
@@ -9,7 +9,7 @@ RUN --mount=type=secret,id=github_packages_token \
   GITHUB_PACKAGES_TOKEN=$(cat /run/secrets/github_packages_token) dotnet restore src/Host/Host.csproj
 RUN dotnet publish src/Host/Host.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080

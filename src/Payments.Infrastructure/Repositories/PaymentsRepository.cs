@@ -24,7 +24,7 @@ public class PaymentsRepository(PaymentsContext context) : IPaymentsRepository
     public async Task<bool> TryAddMappingAsync(CustomerMapping mapping, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
-        var rows = await context.Database.ExecuteSqlInterpolatedAsync(
+        var rows = await context.Database.ExecuteSqlAsync(
             $"""
              INSERT INTO "CustomerMappings"
                  ("ProductId", "UserId", "CustomerReference", "CreatedAt", "UpdatedAt")
@@ -69,7 +69,7 @@ public class PaymentsRepository(PaymentsContext context) : IPaymentsRepository
     public async Task<bool> TryAddInboxMessageAsync(InboxMessage message, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
-        var rows = await context.Database.ExecuteSqlInterpolatedAsync(
+        var rows = await context.Database.ExecuteSqlAsync(
             $"""
              INSERT INTO "InboxMessages"
                  ("Id", "ProductId", "EventReference", "EventType", "CustomerReference",
