@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SharedKernel.Messaging.RabbitMq" Version="0.0.0-alpha.0.3" />
+    <PackageReference Include="SharedKernel.Messaging.RabbitMq" Version="2.0.0" />
   </ItemGroup>
 
   <ItemGroup>
